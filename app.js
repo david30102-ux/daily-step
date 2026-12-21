@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.1.0';
   var API_LEVEL = 1;
   var CFG = self.APP_CONFIG || {};
   var SERVER = CFG.serverUrl || '';
@@ -31,7 +31,8 @@
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
   var ICONS = {
     check: 'M5 12.5l4.5 4.5L19 7.5', right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7', up: 'M5 15l7-7 7 7', down: 'M5 9l7 7 7-7', x: 'M6 6l12 12M18 6L6 18',
-    star: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', share: 'M12 15V4M8 8l4-4 4 4M5 12v8h14v-8', edit: 'M4 20l1-4L16.5 4.5l3 3L8 19z'
+    star: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', share: 'M12 15V4M8 8l4-4 4 4M5 12v8h14v-8', edit: 'M4 20l1-4L16.5 4.5l3 3L8 19z',
+    camera: 'M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4zM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z', image: 'M4 5h16v14H4zM4 16l4.5-5 4 4.5 2.5-2.5 5 5M15.5 8.6a.9.9 0 1 0 0 1.8.9.9 0 0 0 0-1.8z'
   };
   function icon(name) {
     var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -158,7 +159,9 @@
     bad_date: 'אי אפשר לסמן יום שעוד לא הגיע.',
     not_found: 'הפריט כבר לא קיים.',
     quiet: 'בשבת ובחג לא נשלחות התראות.',
-    no_device: 'המכשיר עוד לא רשום להתראות.'
+    no_device: 'המכשיר עוד לא רשום להתראות.',
+    no_text: 'לא נמצא טקסט בתמונה. כדאי לצלם מקרוב, ישר ובאור טוב.',
+    bad_image: 'אי אפשר לפתוח את הקובץ הזה כתמונה.'
   };
   function errText(r) { return ERR[r && r.error] || 'שגיאה: ' + ((r && (r.message || r.error)) || 'לא ידועה'); }
 
@@ -805,7 +808,7 @@
         h('button', { class: 'linkb', type: 'button', text: 'ייבוא מוואטסאפ', onclick: function () { openSheet(importSheet()); } })
       ])
     ]));
-    if (!list.length) el.appendChild(h('div', { class: 'empty' }, [h('h2', { text: V.quotes.length ? 'לא נמצאו משפטים' : 'עוד אין משפטים' }), h('p', { text: V.quotes.length ? 'נסה מילה אחרת או נושא אחר.' : 'אפשר להוסיף משפט, או לייבא הודעות מוואטסאפ.' })]));
+    if (!list.length) el.appendChild(h('div', { class: 'empty' }, [h('h2', { text: V.quotes.length ? 'לא נמצאו משפטים' : 'עוד אין משפטים' }), h('p', { text: V.quotes.length ? 'נסה מילה אחרת או נושא אחר.' : 'אפשר להוסיף משפט, לצלם אותו מתוך ספר או לייבא הודעות מוואטסאפ.' })]));
     list.slice(0, S.shown).forEach(function (q) { el.appendChild(quoteCard(q, false, terms)); });
     if (list.length > S.shown) el.appendChild(h('button', { class: 'btn sec2 block', style: 'margin-top:16px', type: 'button', text: 'עוד משפטים', onclick: function () { S.shown += 40; render(); } }));
   }
@@ -834,6 +837,7 @@
       t.value = q ? q.text : p.text || '';
       var c = topicSelect(q ? q.topic : '', !q), err = h('p', { class: 'err hidden', role: 'alert' });
       c.id = 'qC';
+      if (!q) el.appendChild(photoBar(function (r) { t.value = r.text; if (r.source) s.value = r.source; err.classList.add('hidden'); }));
       add(el, [
         h('div', { class: 'field' }, [h('label', { class: 'lbl', for: 'qT', text: 'המשפט' }), t]),
         h('div', { class: 'field' }, [h('label', { class: 'lbl', for: 'qS', text: 'מי אמר או מאיפה' }), s]),
@@ -855,7 +859,135 @@
         queue({ type: 'quoteDel', id: q.id });
         toast('המשפט נמחק', 'ביטול', function () { queue({ type: 'quoteSave', q: q }); });
       } }));
-      return q || p.text ? null : t;
+    };
+  }
+
+  // ---------------------------------------------------------------- צילום משפט מתוך טקסט
+  var lastOcr = ''; // הטקסט מהצילום האחרון, כדי לסמן ממנו עוד משפט בלי לצלם שוב
+  /** כפתורי הצילום. fill מקבל את המשפט שסומן: {text, source} */
+  function photoBar(fill) {
+    var pickFile = function (name, text, camera, cls) {
+      var f = h('input', { type: 'file', accept: 'image/*', capture: camera ? 'environment' : null, class: 'hidden', 'data-photo': camera ? 'camera' : 'file' });
+      f.addEventListener('change', function () { var file = f.files[0]; f.value = ''; if (file) openSheet(photoSheet(file, fill)); });
+      return [h('button', { class: cls, type: 'button', onclick: function () {
+        if (navigator.onLine === false) { toast('לזיהוי הטקסט צריך אינטרנט'); return; }
+        f.click();
+      } }, [icon(name), text]), f];
+    };
+    var phone = IS_ANDROID || IS_IOS;
+    return h('div', { class: 'photobar' }, [
+      h('div', { class: 'actions' }, [phone ? pickFile('camera', 'צילום דף', true, 'btn sec2') : null, pickFile('image', phone ? 'תמונה מהגלריה' : 'מתוך תמונה', false, 'btn sec2')]),
+      lastOcr ? h('button', { class: 'linkb', type: 'button', text: 'סימון משפט נוסף מהצילום האחרון', onclick: function () { openSheet(photoSheet(null, fill)); } }) : null
+    ]);
+  }
+  function canvas(w, ht) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(ht)); return c; }
+  function loadPhoto(file) {
+    return new Promise(function (ok, bad) {
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () {
+        var k = Math.min(1, 2200 / Math.max(im.naturalWidth, im.naturalHeight)), c = canvas(im.naturalWidth * k, im.naturalHeight * k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        ok(c);
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); bad(new Error('bad_image')); };
+      im.src = url;
+    });
+  }
+  /** בכמה מעלות הדף עקום. מחפש את הזווית שבה הנקודות הכהות מסתדרות הכי טוב בשורות. */
+  function tilt(c) {
+    var k = Math.min(1, 700 / Math.max(c.width, c.height)), s = canvas(c.width * k, c.height * k), w = s.width, ht = s.height, x, y, i;
+    var g = s.getContext('2d', { willReadFrequently: true });
+    g.drawImage(c, 0, 0, w, ht);
+    var d = g.getImageData(0, 0, w, ht).data, v = new Uint8Array(w * ht), I = new Float64Array((w + 1) * (ht + 1)), W = w + 1, r = 10, px = [], py = [];
+    for (y = 0; y < ht; y++) for (x = 0, i = 0; x < w; x++) {
+      var o = (y * w + x) * 4, l = 0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2];
+      v[y * w + x] = l; i += l; I[(y + 1) * W + x + 1] = I[y * W + x + 1] + i;
+    }
+    for (y = r; y < ht - r; y++) for (x = r; x < w - r; x++) { // כהה ביחס לסביבה, כדי שצל על הדף לא יבלבל
+      var m = (I[(y + r + 1) * W + x + r + 1] - I[(y - r) * W + x + r + 1] - I[(y + r + 1) * W + x - r] + I[(y - r) * W + x - r]) / ((2 * r + 1) * (2 * r + 1));
+      if (v[y * w + x] < m - 14) { px.push(x - w / 2); py.push(y - ht / 2); }
+    }
+    if (px.length < 200) return 0;
+    var step = Math.ceil(px.length / 30000), off = Math.ceil(Math.sqrt(w * w + ht * ht) / 2) + 2;
+    var score = function (deg) {
+      var a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), H = new Float64Array(off * 2), t = 0, j;
+      for (j = 0; j < px.length; j += step) H[Math.round(py[j] * cs - px[j] * sn) + off]++;
+      for (j = 0; j < H.length; j++) t += H[j] * H[j];
+      return t;
+    };
+    var best = 0, base = score(0), top = base, deg, z;
+    for (deg = -12; deg <= 12; deg += 0.5) { z = score(deg); if (z > top) { top = z; best = deg; } }
+    var mid = best;
+    for (deg = mid - 0.4; deg <= mid + 0.4; deg += 0.1) { z = score(deg); if (z > top) { top = z; best = deg; } }
+    return Math.abs(best) >= 0.4 && top > base * 1.03 ? Math.round(best * 10) / 10 : 0;
+  }
+  /** דף עקום מבלבל את סדר השורות בזיהוי, ולכן מיישרים לפני השליחה. */
+  function upright(c) {
+    var deg = tilt(c);
+    if (!deg) return c;
+    var a = deg * Math.PI / 180, cs = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a)), o = canvas(c.width * cs + c.height * sn, c.width * sn + c.height * cs), g = o.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height);
+    g.translate(o.width / 2, o.height / 2); g.rotate(-a); g.drawImage(c, -c.width / 2, -c.height / 2);
+    return o;
+  }
+  /** המילים שסומנו הופכות למשפט. שורה שמתחילה במקף, בסוף הקטע או מיד אחריו, היא המקור. */
+  function markedQuote(words, a, b) {
+    var L = [], src = '', dash = /^[-–—]/;
+    words.slice(a, b + 1).forEach(function (w) { var l = L[L.length - 1]; if (l && l.n === w.line) l.t.push(w.t); else L.push({ n: w.line, t: [w.t] }); });
+    if (L.length > 1 && dash.test(L[L.length - 1].t[0])) src = L.pop().t.join(' ');
+    else {
+      var nx = words[b + 1];
+      if (nx && nx.line !== words[b].line && dash.test(nx.t)) { var t = words.filter(function (w) { return w.line === nx.line; }); if (t.length <= 8) src = t.map(function (w) { return w.t; }).join(' '); }
+    }
+    return { text: cleanQ(L.map(function (l) { return l.t.join(' '); }).join(' ')).replace(/[,;:]+$/, ''), source: src.replace(/^[-–—\s]+/, '').replace(/[.,\s]+$/, '') };
+  }
+  /** קורא את התמונה, ואז מסמנים בנגיעה את המילה הראשונה והאחרונה של המשפט. בלי קובץ: הטקסט מהצילום האחרון. */
+  function photoSheet(file, fill) {
+    return function (el) {
+      sheetHead(el, 'סימון המשפט');
+      var body = h('div'), pic = null;
+      el.appendChild(body);
+      if (file) load(); else choose(lastOcr);
+      function load() {
+        var st = h('p', { class: 'help', role: 'status', id: 'ocrStatus', text: 'קורא את הטקסט מהתמונה. זה לוקח כ-10 שניות.' }), box = h('div', { class: 'shot' });
+        add(clear(body), [box, st]);
+        (pic ? Promise.resolve(pic) : loadPhoto(file).then(function (c) { pic = upright(c); return pic; })).then(function (c) {
+          box.appendChild(c);
+          return api('ocr', { img: c.toDataURL('image/jpeg', 0.85).split(',')[1] }, 90000);
+        }).then(function (r) {
+          if (r.ok) { lastOcr = r.text; choose(r.text); } else fail(errText(r));
+        }, function (e) { fail(ERR[e && e.message] || 'שגיאה: ' + ((e && e.message) || e)); });
+      }
+      function fail(msg) {
+        add(clear(body), [h('p', { class: 'err', role: 'alert', text: msg }), h('div', { class: 'actions' }, [
+          pic ? h('button', { class: 'btn', type: 'button', text: 'ניסיון נוסף', onclick: load }) : null,
+          h('button', { class: 'btn sec2', type: 'button', text: 'חזרה', onclick: closeSheet })
+        ])]);
+      }
+      function choose(text) {
+        var words = [], a = -1, b = -1;
+        text.split('\n').forEach(function (l, i) { l.split(' ').filter(Boolean).forEach(function (t) { words.push({ t: t, line: i }); }); });
+        var tip = h('p', { class: 'tip', role: 'status', id: 'ocrTip' });
+        var next = h('button', { class: 'btn', type: 'button', id: 'ocrNext', text: 'המשך', onclick: function () { fill(markedQuote(words, a, b)); closeSheet(); } });
+        var paras = [], cur = -1;
+        words.forEach(function (w, i) {
+          if (w.line !== cur) { cur = w.line; paras.push(h('p')); }
+          w.el = h('button', { class: 'w', type: 'button', text: w.t, onclick: function () {
+            if (a < 0 || b >= 0) { a = i; b = -1; } else if (i < a) { b = a; a = i; } else b = i;
+            paint();
+          } });
+          paras[paras.length - 1].appendChild(w.el);
+        });
+        add(clear(body), [tip, h('div', { class: 'words' }, paras), h('div', { class: 'actions sticky' }, [next, h('button', { class: 'btn sec2', type: 'button', text: 'לסמן הכול', onclick: function () { a = 0; b = words.length - 1; paint(); } })])]);
+        paint();
+        function paint() {
+          var end = b < 0 ? a : b;
+          words.forEach(function (w, i) { w.el.className = 'w' + (a >= 0 && i >= a && i <= end ? ' in' : '') + (i === a ? ' st' : '') + (a >= 0 && i === end ? ' en' : ''); });
+          tip.textContent = a < 0 ? 'גע במילה הראשונה של המשפט.' : b < 0 ? 'עכשיו גע במילה האחרונה.' : 'מסומן ✓ כדי לשנות, גע שוב במילה הראשונה.';
+          next.disabled = b < 0;
+        }
+      }
     };
   }
 
@@ -1275,6 +1407,6 @@
     initSW();
     if (S.token) { render(); checkLinks(); sync(); } else showLogin();
   }
-  window.DS = { S: S, V: function () { return V; }, flush: flush, sync: sync, render: render, openFrom: openFrom, waMessages: waMessages, parseQuote: parseQuote, today: today };
+  window.DS = { tilt: tilt, upright: upright, loadPhoto: loadPhoto, markedQuote: markedQuote, S: S, V: function () { return V; }, flush: flush, sync: sync, render: render, openFrom: openFrom, waMessages: waMessages, parseQuote: parseQuote, today: today };
   init();
 })();
