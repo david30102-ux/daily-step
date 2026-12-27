@@ -126,7 +126,7 @@
 
   /* ---------- ניווט ---------- */
   .nav { position: fixed; inset-inline: 0; bottom: 0; z-index: 6; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-  .nav .wrap { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .nav .wrap { display: grid; grid-template-columns: repeat(4, 1fr); }
   .nav button { background: none; border: 0; min-height: 64px; color: var(--mut); font-weight: 600; font-size: 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
   .nav button.on { color: var(--link); font-weight: 700; }
   .nav button:focus-visible { outline-offset: -4px; }
@@ -253,6 +253,22 @@
   .w.st, .w.en { background: var(--done); color: var(--done-ink); }
   .w.st { border-start-start-radius: 10px; border-end-start-radius: 10px; }
   .w.en { border-start-end-radius: 10px; border-end-end-radius: 10px; }
+  .nbcard { display: block; width: 100%; text-align: start; background: var(--card); color: inherit; border: 0; border-radius: 18px; box-shadow: var(--shadow); padding: 16px 18px; margin: 12px 0 0; }
+  .nbt { display: block; font: 700 20px/1.3 Frank, serif; overflow-wrap: anywhere; }
+  .nbt .pin { color: var(--acc); }
+  .nbp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; color: var(--ink); opacity: .82; font-size: 17px; line-height: 1.5; margin-top: 6px; }
+  .nbm { display: block; color: var(--mut); font-size: 15px; margin-top: 8px; }
+  .nbmeta { color: var(--mut); font-size: 15px; margin: 6px 0 0; }
+  .nbbody { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 20px; line-height: 1.65; background: var(--card); border-radius: 16px; padding: 16px; margin: 14px 0 0; }
+  textarea.nbta { min-height: 240px; font-size: 19px; line-height: 1.6; resize: none; overflow: hidden; }
+  .newtopic { display: flex; gap: 8px; margin: 10px 0 0; }
+  .newtopic input { flex: 1; min-width: 0; }
+  .newtopic .btn { flex: none; min-height: 50px; }
+  .opt.add { border-style: dashed; color: var(--link); }
+  .mrow div.b { padding: 8px 6px; }
+  .mrow.edit { padding: 6px; gap: 6px; }
+  .mrow.edit input { flex: 1; min-width: 0; min-height: 46px; }
+  .mrow.edit .btn { min-height: 46px; padding: 6px 14px; }
   .small { font-size: 15px; color: var(--mut); }
   .danger { background: none; border: 0; color: var(--bad); font-weight: 700; min-height: 48px; padding: 8px 4px; }
 
@@ -295,6 +311,7 @@
     <button type="button" data-tab="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16 9.5"/></svg>היום</button>
     <button type="button" data-tab="summary"><svg viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>סיכום</button>
     <button type="button" data-tab="quotes"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4.5L6 20z"/></svg>משפטים</button>
+    <button type="button" data-tab="notes"><svg viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9.5 3v18M12.5 8h3M12.5 12h3"/></svg>מחברת</button>
   </div></nav>
 </div>
 <div id="login" class="login hidden"></div>

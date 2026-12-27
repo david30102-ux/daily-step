@@ -1,6 +1,6 @@
 // Service worker: שומר את קבצי האפליקציה במכשיר (נפתחת מהר, גם בלי רשת) ומטפל בהתראות כשהאפליקציה סגורה.
 // בכל עדכון של האפליקציה מעלים את VERSION (חייב להיות זהה ל-APP_VERSION ב-app.js).
-var VERSION = '1.1.0';
+var VERSION = '1.2.0';
 var CACHE = 'ds-' + VERSION;
 var SHELL = ['./', 'index.html', 'app.js', 'logic.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'badge.png',
   'fonts/assistant-he.woff2', 'fonts/assistant-la.woff2', 'fonts/frank-he.woff2', 'fonts/frank-la.woff2'];
