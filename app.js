@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.2.0';
+  var APP_VERSION = '1.3.0';
   var API_LEVEL = 1;
   var CFG = self.APP_CONFIG || {};
   var SERVER = CFG.serverUrl || '';
@@ -94,7 +94,7 @@
   }
 
   // ================================================================ מצב
-  function emptyData() { return { ver: '', habits: [], marks: {}, quotes: [], notes: [], daily: [], settings: null }; }
+  function emptyData() { return { ver: '', habits: [], marks: {}, quotes: [], notes: [], daily: [], settings: null, intake: null }; }
   var DEF = { quoteOn: 1, quoteTime: '08:00', quoteDays: [0, 1, 2, 3, 4, 5], quotePool: 'all', eveOn: 0, eveTime: '21:00', sumWeek: 0, sumMonth: 0, monthType: 'heb', noteTopics: ['תובנות', 'החלטות', 'לימוד ותורה', 'משפחה', 'עבודה וניהול', 'רעיונות'] };
   var S = {
     token: sget('token', ''), data: Object.assign(emptyData(), sget('data', {})), outbox: sget('outbox', []),
@@ -176,7 +176,8 @@
     quiet: 'בשבת ובחג לא נשלחות התראות.',
     no_device: 'המכשיר עוד לא רשום להתראות.',
     no_text: 'לא נמצא טקסט בתמונה. כדאי לצלם מקרוב, ישר ובאור טוב.',
-    bad_image: 'אי אפשר לפתוח את הקובץ הזה כתמונה.'
+    bad_image: 'אי אפשר לפתוח את הקובץ הזה כתמונה.',
+    auth: 'צריך להיכנס מחדש.'
   };
   function errText(r) { return ERR[r && r.error] || 'שגיאה: ' + ((r && (r.message || r.error)) || 'לא ידועה'); }
 
@@ -1103,8 +1104,8 @@
       }
     };
   }
-  function copyText(t) {
-    return navigator.clipboard.writeText(t).then(function () { toast('הועתק ✓'); }, function () { toast('ההעתקה לא הצליחה'); });
+  function copyText(t, msg) {
+    return navigator.clipboard.writeText(t).then(function () { toast(msg || 'הועתק ✓'); }, function () { toast('ההעתקה לא הצליחה'); });
   }
   function shareText(t) {
     if (navigator.share) navigator.share({ text: t }).catch(function (e) { if (e && e.name !== 'AbortError') copyText(t); });
@@ -1338,6 +1339,7 @@
         h('h2', { text: 'כללי' }),
         h('p', { class: 'help', style: 'margin:0 0 6px', text: 'גרסה ' + APP_VERSION + '. הנתונים שמורים בגיליון פרטי ב-Google Drive שלך, עם גיבוי בכל שבוע.' }),
         h('button', { class: 'linkb', type: 'button', text: 'בדיקת עדכון', onclick: checkForUpdate }), h('br'),
+        h('button', { class: 'linkb', type: 'button', text: '🤖 חיבור לעוזר (Claude)', onclick: function () { openSheet(intakeSheet()); } }), h('br'),
         h('button', { class: 'linkb', type: 'button', text: 'העתקת כל המשפטים כטקסט', onclick: function () {
           copyText(TNAMES.map(function (t) { var l = V.quotes.filter(function (q) { return q.topic === t; }); return l.length ? t + '\n' + l.map(function (q) { return '• ' + q.text + (q.source ? ' — ' + q.source : ''); }).join('\n') : ''; }).filter(Boolean).join('\n\n'));
         } }), h('br'),
@@ -1355,6 +1357,85 @@
     fn.live = true;
     return fn;
   }
+  /** ההוראות שמעתיקים לעוזר החיצוני (כולל המפתח). */
+  function intakeGuide(key) {
+    return [
+      'הוספת משימה לאפליקציה "צעד יומי" (משימות חוזרות אישיות).',
+      'שולחים בקשת POST עם גוף JSON לכתובת:',
+      SERVER,
+      '',
+      'דוגמה ב-curl (עם -L, כי Google מפנה לכתובת אחרת; בלי -X POST):',
+      "curl -sL -H 'Content-Type: application/json' -d '{\"action\":\"addTask\",\"key\":\"" + key + "\",\"title\":\"לימוד דף יומי\",\"freq\":\"daily\",\"remindAt\":\"21:00\"}' '" + SERVER + "'",
+      '',
+      'שדות:',
+      '• action – תמיד "addTask" (חובה)',
+      '• key – המפתח הסודי (חובה): ' + key,
+      '• title – שם המשימה (חובה, עד 120 תווים)',
+      '• note – הערה (לא חובה, עד 1000 תווים)',
+      '• icon – סמל אחד, למשל 📖 (לא חובה)',
+      '• freq – כל כמה זמן: daily (כל יום, ברירת מחדל) / days (ימים מסוימים) / weekly (פעם בשבוע, בכל יום שנוח) / monthly (פעם בחודש, בכל יום שנוח)',
+      '• days – רק ב-days: רשימת ימים, 0=ראשון … 6=שבת. למשל [1,4] = שני וחמישי',
+      '• holy – true = גם בשבת ובחג (ב-daily וב-days. ברירת מחדל: לא)',
+      '• monthType – רק ב-monthly: heb (חודש עברי) / greg (חודש לועזי)',
+      '• remindAt – שעת תזכורת לטלפון, "HH:MM" (לא חובה. בלי זה – בלי תזכורת)',
+      '• remindDay – ב-weekly: באיזה יום התזכורת, 0–5 (ברירת מחדל 4 = חמישי). ב-monthly: יום בחודש, 1–30 (ברירת מחדל 20)',
+      '• id – מזהה משלך, 6–40 אותיות באנגלית וספרות (לא חובה). שליחה חוזרת עם אותו id לא יוצרת משימה כפולה.',
+      '',
+      'חשוב: ב"צעד יומי" אין משימה חד-פעמית, תאריך יעד או עדיפות. כל משימה חוזרת לפי freq. משימה חד-פעמית שולחים ל"משימות צוות".',
+      '',
+      'תשובה כשהצליח: {"ok":true,"id":"…","freq":"daily"}',
+      'שגיאה: {"ok":false,"error":"…"}: bad_key, no_title, bad_freq, bad_days, bad_remind, bad_remind_day, bad_id, too_many (יותר מ-30 משימות בשעה), locked.'
+    ].join('\n');
+  }
+
+  /** חיבור לעוזר חיצוני (למשל Claude) שמוסיף משימות. המפתח מוצג פעם אחת בלבד. */
+  function intakeSheet(newKey) {
+    return function (el) {
+      sheetHead(el, '🤖 חיבור לעוזר (Claude)');
+      var ik = S.data.intake || { on: 0 };
+      el.appendChild(h('p', { class: 'help', text: 'עוזר חיצוני (למשל Claude) יכול להוסיף משימות ל"צעד יומי" בעזרת מפתח סודי. המשימה נוספת בסוף הרשימה, בדיוק כמו "+" באפליקציה.' }));
+      if (newKey) {
+        el.appendChild(h('div', { class: 'panel ikbox' }, [
+          h('h2', { text: '🔑 המפתח החדש' }),
+          h('p', { class: 'ikwarn', text: 'המפתח מוצג רק עכשיו. מעתיקים את ההוראות ומדביקים אצל העוזר. מי שמחזיק את המפתח יכול להוסיף משימות, אז לא שולחים אותו לאף אחד אחר.' }),
+          h('div', { class: 'ikkey', text: newKey }),
+          h('div', { class: 'actions' }, [
+            h('button', { class: 'btn', type: 'button', text: '📋 העתקת ההוראות לעוזר', onclick: function () { copyText(intakeGuide(newKey), 'ההוראות הועתקו ✓ עכשיו מדביקים אותן אצל העוזר'); } }),
+            h('button', { class: 'btn sec2', type: 'button', text: '📋 רק המפתח', onclick: function () { copyText(newKey, 'המפתח הועתק ✓'); } })
+          ])
+        ]));
+      } else if (ik.on) {
+        el.appendChild(h('p', { class: 'ikon', text: '✅ מחובר. המפתח נוצר ב-' + dmy(ik.at) +
+          (ik.count ? ' · נוספו ' + ik.count + ' משימות, האחרונה ב-' + dmy(ik.last) : ' · עוד לא נוספו משימות') }));
+      } else {
+        el.appendChild(h('p', { class: 'help', text: 'כרגע אין חיבור. לוחצים "יצירת מפתח", ואז מעתיקים את ההוראות לעוזר.' }));
+      }
+      var gen = h('button', { class: 'btn' + (ik.on ? ' sec2' : ''), type: 'button', text: ik.on ? '🔑 מפתח חדש (הישן יפסיק לעבוד)' : '🔑 יצירת מפתח', onclick: function () {
+        if (ik.on && !window.confirm('ליצור מפתח חדש? המפתח הקודם יפסיק לעבוד, וצריך יהיה לתת לעוזר את החדש.')) return;
+        busy(gen, true, 'יוצר…');
+        api('intakeKey', {}).then(function (r) {
+          busy(gen, false);
+          if (!r.ok) { if (r.error === 'auth') lostLogin(); else toast(errText(r)); return; }
+          take(r);
+          replaceSheet(intakeSheet(r.key));
+        });
+      } });
+      var row = [gen];
+      if (ik.on) row.push(h('button', { class: 'danger', type: 'button', text: '⛔ ניתוק', onclick: function (e) {
+        if (!window.confirm('לנתק את העוזר? המפתח יפסיק לעבוד מיד.')) return;
+        var b = e.currentTarget; busy(b, true, 'מנתק…');
+        api('intakeKey', { off: true }).then(function (r) {
+          busy(b, false);
+          if (!r.ok) { if (r.error === 'auth') lostLogin(); else toast(errText(r)); return; }
+          take(r);
+          replaceSheet(intakeSheet());
+          toast('העוזר נותק. המפתח כבר לא עובד.');
+        });
+      } }));
+      el.appendChild(h('div', { class: 'actions' }, row));
+    };
+  }
+  function dmy(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear(); }
   function pushBox() {
     var box = h('div', { class: 'panel' }, h('h2', { text: 'התראות במכשיר הזה' }));
     var p = function (t) { return h('p', { class: 'help', style: 'margin:0 0 10px', text: t }); };
@@ -1468,6 +1549,7 @@
     t.y = $('sheetBox').scrollTop;
     showTop();
   }
+  function replaceSheet(builder) { stack[stack.length - 1] = { b: builder, node: null, y: 0 }; showTop(); }
   function sheetHead(el, title) { el.appendChild(h('div', { class: 'shead' }, [h('h2', { text: title }), iconBtn('x', 'סגירה', closeSheet)])); }
 
   // ================================================================ כניסה
