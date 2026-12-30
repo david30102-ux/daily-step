@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '1.3.0';
+  var APP_VERSION = '1.3.1';
   var API_LEVEL = 1;
   var CFG = self.APP_CONFIG || {};
   var SERVER = CFG.serverUrl || '';
@@ -1233,18 +1233,25 @@
           if (cur.title === base.title && cur.body === base.body && cur.topic === base.topic) sdel('ndraft');
           else sset('ndraft', { key: key, title: cur.title, body: cur.body, topic: cur.topic });
         }, 300);
-        grow();
       }
-      function grow() { ta.style.height = 'auto'; ta.style.height = Math.max(240, ta.scrollHeight + 4) + 'px'; }
+      // השדה בגובה קבוע שנכנס בחלק הגלוי (מעל המקלדת), והגלילה בתוכו. שדה שגדל תוך כדי הקלדה מקפיץ את המסך ומסתיר את הסמן.
+      function fitTa() { var hh = $('sheetWrap').clientHeight || window.innerHeight; ta.style.height = Math.max(150, Math.round(hh * 0.94 - 175)) + 'px'; }
+      function reveal() { // השדה מתחיל בראש החלק הגלוי
+        var box = $('sheetBox'), top = bodyField.getBoundingClientRect().top - box.getBoundingClientRect().top;
+        if (Math.abs(top - 4) > 2) box.scrollTop += top - 4;
+      }
+      ta.addEventListener('focus', function () { fitTa(); reveal(); setTimeout(function () { if (document.activeElement === ta) { fitTa(); reveal(); } }, 350); });
+      S.onFit = function (why) { if (!ta.isConnected) return; fitTa(); if (document.activeElement === ta && why !== 'scroll') reveal(); }; // גם כשהמקלדת נפתחת שוב בלי לצאת מהשדה
       function picker() { clear(holder).appendChild(topicPicker(cur.topic, function (t) { cur.topic = t; keep(); })); }
       picker();
       if (d) el.appendChild(h('div', { class: 'tipcard', id: 'nDraft' }, [h('span', { class: 'go', text: 'שוחזר טקסט שלא נשמר בפעם הקודמת.' }), h('button', { class: 'linkb', type: 'button', text: 'ביטול', style: 'padding-inline-end:10px', onclick: function (e) {
-        cur = Object.assign({}, base); ti.value = cur.title; ta.value = cur.body; picker(); sdel('ndraft'); e.currentTarget.parentNode.remove(); grow();
+        cur = Object.assign({}, base); ti.value = cur.title; ta.value = cur.body; picker(); sdel('ndraft'); e.currentTarget.parentNode.remove();
       } })]));
       el.appendChild(photoBar(function (r) { ta.value = ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' + r.text : r.text; keep(); }, { note: true }));
+      var bodyField = h('div', { class: 'field' }, [h('label', { class: 'lbl', for: 'nB', text: 'הטקסט' }), ta, h('p', { class: 'help', text: 'אפשר גם להכתיב: סמל המיקרופון במקלדת של הטלפון.' })]);
       add(el, [
         h('div', { class: 'field' }, [h('label', { class: 'lbl', for: 'nT', text: 'כותרת' }), ti]),
-        h('div', { class: 'field' }, [h('label', { class: 'lbl', for: 'nB', text: 'הטקסט' }), ta, h('p', { class: 'help', text: 'אפשר גם להכתיב: סמל המיקרופון במקלדת של הטלפון.' })]),
+        bodyField,
         holder, err,
         h('div', { class: 'actions sticky' }, h('button', { class: 'btn', type: 'button', id: 'nSave', text: n ? 'שמירה' : 'שמירה במחברת', onclick: function () {
           var title = ti.value.replace(/\s+/g, ' ').trim(), body = ta.value.replace(/\s+$/, '').replace(/^\s*\n/, '');
@@ -1263,7 +1270,7 @@
         queue({ type: 'noteDel', id: n.id });
         toast('הרשומה נמחקה', 'ביטול', function () { queue({ type: 'noteSave', n: n }); });
       } }));
-      setTimeout(grow, 0);
+      setTimeout(fitTa, 0);
       return null;
     };
   }
@@ -1697,7 +1704,7 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && stack.length) closeSheet(); });
     var vv = window.visualViewport;
     if (vv) { // כשהמקלדת נפתחת, החלון מתכווץ לחלק הגלוי של המסך
-      var fit = function () { var w = $('sheetWrap'); w.style.top = vv.offsetTop + 'px'; w.style.height = vv.height + 'px'; w.style.bottom = 'auto'; };
+      var fit = function (e) { var w = $('sheetWrap'); w.style.top = vv.offsetTop + 'px'; w.style.height = vv.height + 'px'; w.style.bottom = 'auto'; if (S.onFit) S.onFit(e && e.type); };
       vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
     }
     document.addEventListener('visibilitychange', function () {
